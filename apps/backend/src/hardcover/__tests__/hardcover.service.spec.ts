@@ -230,6 +230,45 @@ describe('HardcoverService', () => {
     });
   });
 
+  // Hardcover answers 400 "Invalid Authorization format. Use 'Bearer <token>'"
+  // to a bare token, and its account page hands tokens out without the prefix.
+  describe('authorization header', () => {
+    const expectAuthorization = (authorization: string) =>
+      expect(GraphQLClient).toHaveBeenCalledWith(
+        'https://api.hardcover.app/v1/graphql',
+        { headers: { authorization } },
+      );
+
+    it.each([
+      ['a bare token', 'hc_pat_abc'],
+      ['a token that already has the prefix', 'Bearer hc_pat_abc'],
+      ['a lowercase prefix', 'bearer hc_pat_abc'],
+      ['surrounding whitespace', '  hc_pat_abc\n'],
+      ['whitespace around a prefixed token', ' Bearer  hc_pat_abc '],
+    ])('should send one Bearer prefix for %s', async (_name, apiKey) => {
+      mockGraphQLRequest.mockResolvedValueOnce({ me: [{ id: 1 }] });
+
+      await service.validateApiKey(apiKey);
+
+      expectAuthorization('Bearer hc_pat_abc');
+    });
+
+    it('should add the prefix to a stored key when searching', async () => {
+      const settingsChain = createChainMock(['from', 'where', 'limit']);
+      settingsChain.limit.mockResolvedValueOnce([
+        { hardcoverApiKey: 'hc_pat_abc' },
+      ]);
+      db.select.mockReturnValueOnce(settingsChain);
+      mockGraphQLRequest.mockResolvedValueOnce({
+        search: { results: { hits: [], found: 0 } },
+      });
+
+      await service.searchBooks('test query');
+
+      expectAuthorization('Bearer hc_pat_abc');
+    });
+  });
+
   describe('getAutoSyncOnImport', () => {
     it('should return the auto-sync setting value', async () => {
       const chain = createChainMock(['from', 'where', 'limit']);

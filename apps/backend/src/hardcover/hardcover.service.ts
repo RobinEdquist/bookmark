@@ -167,10 +167,17 @@ export class HardcoverService {
     private metadataResolver: MetadataResolverService,
   ) {}
 
+  /**
+   * Hardcover rejects anything but `Bearer <token>`. Keys are stored as the
+   * admin pasted them, with or without the prefix, so normalize here, where
+   * every request passes, rather than only when a key is saved.
+   */
   private createClient(apiKey: string): GraphQLClient {
+    const token = apiKey.trim().replace(/^bearer\s+/i, '');
+
     return new GraphQLClient(HARDCOVER_API_URL, {
       headers: {
-        authorization: apiKey,
+        authorization: `Bearer ${token}`,
       },
     });
   }
